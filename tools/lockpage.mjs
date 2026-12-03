@@ -26,7 +26,12 @@ async function key(salt, iter) {
 if (mode === 'lock') {
   const html = readFileSync(src, 'utf8');
   const title = (html.match(/<title>([^<]*)<\/title>/) || [, 'Private page'])[1];
-  const salt = crypto.getRandomValues(new Uint8Array(16));
+  // Reuse the existing salt so browsers that chose "Remember on this device" stay unlocked after updates.
+  let salt = crypto.getRandomValues(new Uint8Array(16));
+  try {
+    const prev = readFileSync(out, 'utf8').match(/<script id="payload" type="application\/json">([^<]*)<\/script>/);
+    if (prev) { const p = JSON.parse(prev[1]); if (p.n === ITER && p.s) salt = unb64(p.s); }
+  } catch {}
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key(salt, ITER), new TextEncoder().encode(html)));
   const payload = JSON.stringify({ s: b64(salt), i: b64(iv), c: b64(ct), n: ITER });
